@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Memória 3D</title>
+    
+    <!-- Ícones simples (FontAwesome CDN estável) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        /* --- CONFIGURAÇÕES GERAIS --- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            
+            /* Imagem de Fundo (Abstrata e Escura para contraste) */
+            background: url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072&auto=format&fit=crop') no-repeat center center/cover;
+            color: white;
+            overflow: hidden; /* Evita barras de rolagem desnecessárias */
+        }
+
+        /* Camada escura para facilitar leitura */
+        body::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: -1;
+        }
+
+        /* --- CONTAINER PRINCIPAL (VIDRO) --- */
+        .game-container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+            text-align: center;
+            max-width: 650px;
+            width: 95%;
+        }
+
+        header {
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            padding-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .stats {
+            font-size: 1.1rem;
+            background: rgba(0,0,0,0.3);
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+
+        /* --- TABULEIRO (GRID) --- */
+        .memory-game {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr); /* 4 colunas */
+            gap: 15px;
+            perspective: 1000px; /* Essencial para o efeito 3D */
+        }
+
+        /* --- CARTA --- */
+        .memory-card {
+            width: 100%;
+            aspect-ratio: 1 / 1; /* Quadrada */
+            position: relative;
+            transform: scale(1);
+            transform-style: preserve-3d; /* Mantém o 3D nos filhos */
+            transition: transform 0.5s;
+            cursor: pointer;
+        }
+
+        .memory-card:active {
+            transform: scale(0.97);
+            transition: 0.1s;
+        }
+
+        /* Classe que vira a carta */
+        .memory-card.flip {
+            transform: rotateY(180deg);
+        }
+
+        /* Lados da carta */
+        .front-face,
+        .back-face {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            backface-visibility: hidden; /* Esconde o verso */
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+
+        /* Frente (O Emoji) */
+        .front-face {
+            background: #fff;
+            color: #333;
+            font-size: 3rem;
+            transform: rotateY(180deg); /* Já começa virada para trás */
+        }
+
+        /* Verso (A Capa/Interrogação) */
+        .back-face {
+            background: linear-gradient(45deg, #ff00cc, #333399);
+            color: white;
+            font-size: 2rem;
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        /* Efeito de Par Encontrado */
+        .memory-card.disabled .front-face {
+            background-color: #61ff61; /* Verde */
+            box-shadow: 0 0 15px #61ff61;
+            transition: background-color 0.5s, box-shadow 0.5s;
+        }
+
+        /* --- BOTÃO DE REINICIAR --- */
+        .btn-restart {
+            margin-top: 25px;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 50px;
+            background: linear-gradient(90deg, #00d2ff 0%, #3a7bd5 100%);
+            color: white;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,210,255,0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn-restart:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0,210,255,0.6);
+        }
+
+        /* --- RESPONSIVIDADE --- */
+        @media (max-width: 500px) {
+            .memory-game {
+                gap: 10px;
+            }
+            .front-face {
+                font-size: 2rem;
+            }
+            h1 { font-size: 1.2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <header>
+            <h1>Jogo da Memória</h1>
+            <div class="stats">
+                Movimentos: <span id="moves">0</span>
+            </div>
+        </header>
+
+        <div class="memory-game" id="board">
+            <!-- As cartas serão geradas aqui pelo JavaScript -->
+        </div>
+
+        <button class="btn-restart" onclick="resetGame()">
+            <i class="fa-solid fa-rotate-right"></i> Reiniciar Jogo
+        </button>
+    </div>
+
+    <script>
+        // --- CONFIGURAÇÃO DO JOGO ---
+        const board = document.getElementById('board');
+        const movesElement = document.getElementById('moves');
+        
+        // Lista de pares de emojis
+        const emojis = ['🚀', '🚀', '👽', '👽', '🪐', '🪐', '🤖', '🤖', '⭐', '⭐', '🌙', '🌙'];
+        
+        // Variáveis de controle
+        let cards = [];
+        let hasFlippedCard = false;
+        let lockBoard = false;
+        let firstCard, secondCard;
+        let moves = 0;
+        let matches = 0;
+
+        // --- FUNÇÕES ---
+
+        // 1. Inicia o jogo
+        function initGame() {
+            board.innerHTML = ''; // Limpa o tabuleiro
+            moves = 0;
+            matches = 0;
+            movesElement.innerText = moves;
+            hasFlippedCard = false;
+            lockBoard = false;
+
+            // Embaralha os emojis
+            emojis.sort(() => 0.5 - Math.random());
+
+            // Cria o HTML de cada carta
+            emojis.forEach(emoji => {
+                const card = document.createElement('div');
+                card.classList.add('memory-card');
+                card.dataset.emoji = emoji; // Guarda qual é o emoji dessa carta
+
+                // Estrutura interna da carta (Frente e Verso)
+                card.innerHTML = `
+                    <div class="front-face">${emoji}</div>
+                    <div class="back-face"><i class="fa-solid fa-question"></i></div>
+                `;
+
+                // Adiciona evento de clique
+                card.addEventListener('click', flipCard);
+                
+                // Adiciona ao tabuleiro
+                board.appendChild(card);
+            });
+        }
+
+        // 2. Lógica de virar a carta
+        function flipCard() {
+            // Se o tabuleiro estiver travado ou clicar na mesma carta, não faz nada
+            if (lockBoard) return;
+            if (this === firstCard) return;
+
+            // Adiciona a classe que gira a carta (CSS)
+            this.classList.add('flip');
+
+            if (!hasFlippedCard) {
+                // Primeiro clique
+                hasFlippedCard = true;
+                firstCard = this;
+                return;
+            }
+
+            // Segundo clique
+            secondCard = this;
+            incrementMoves();
+            checkForMatch();
+        }
+
+        // 3. Verifica se combinou
+        function checkForMatch() {
+            let isMatch = firstCard.dataset.emoji === secondCard.dataset.emoji;
+
+            isMatch ? disableCards() : unflipCards();
+        }
+
+        // 4. Se acertou
+        function disableCards() {
+            // Marca como acertado (muda cor para verde via CSS)
+            firstCard.classList.add('disabled');
+            secondCard.classList.add('disabled');
+            
+            // Remove o clique
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+
+            matches++;
+            
+            // Verifica vitória
+            if (matches === emojis.length / 2) {
+                setTimeout(() => {
+                    alert(`Parabéns! Você venceu com ${moves} movimentos!`);
+                }, 500);
+            }
+
+            resetBoard();
+        }
+
+        // 5. Se errou
+        function unflipCards() {
+            lockBoard = true; // Impede clicar em outras enquanto desvira
+
+            setTimeout(() => {
+                firstCard.classList.remove('flip');
+                secondCard.classList.remove('flip');
+                resetBoard();
+            }, 1000); // Espera 1 segundo para desvirar
+        }
+
+        // 6. Reseta variáveis temporárias
+        function resetBoard() {
+            [hasFlippedCard, lockBoard] = [false, false];
+            [firstCard, secondCard] = [null, null];
+        }
+
+        // 7. Conta movimentos
+        function incrementMoves() {
+            moves++;
+            movesElement.innerText = moves;
+        }
+
+        // 8. Botão Reiniciar
+        function resetGame() {
+            // Efeito visual de virar todas para baixo antes de recriar
+            const allCards = document.querySelectorAll('.memory-card');
+            allCards.forEach(card => card.classList.remove('flip'));
+            
+            setTimeout(() => {
+                initGame();
+            }, 300);
+        }
+
+        // Inicia o jogo ao carregar a página
+        initGame();
+
+    </script>
+</body>
+</html>
